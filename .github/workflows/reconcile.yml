@@ -1,0 +1,29 @@
+# One Performance Charting billing reconciliation pass, every 30 minutes.
+# It only calls the backend's protected address; there is no application code, data or credential in this repository.
+# OFF until the repository variable SCHEDULE_ENABLED is set to "true" AND both secrets exist (see README).
+name: reconcile
+on:
+  schedule:
+    - cron: "7,37 * * * *"        # :07 and :37, off the busy top of the hour
+  workflow_dispatch:               # a manual run, for testing
+permissions: {}                    # this workflow needs no access to the repository
+concurrency:
+  group: reconcile
+  cancel-in-progress: false
+jobs:
+  run:
+    if: vars.SCHEDULE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: One reconciliation pass
+        env:
+          URL: ${{ secrets.RECONCILE_URL }}
+          KEY: ${{ secrets.RECONCILE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Not configured: nothing to do."; exit 0; fi
+          # Render's free plan sleeps: allow up to 150 s for it to wake, and retry twice.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 150 --retry 2 --retry-delay 20 \
+                 -X POST -H "X-Reconcile-Key: $KEY" "$URL" || true)
+          echo "HTTP ${code:-none}"     # the status code only: never the address, key or response
+          [ "$code" = "200" ]
