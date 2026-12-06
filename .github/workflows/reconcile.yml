@@ -1,18 +1,24 @@
 # One Performance Charting billing reconciliation pass, every 30 minutes.
 # It only calls the backend's protected address; there is no application code, data or credential in this repository.
-# OFF until the repository variable SCHEDULE_ENABLED is set to "true" AND both secrets exist (see README).
+# The SCHEDULE stays OFF until the repository variable SCHEDULE_ENABLED is set to "true" AND both secrets exist (see
+# README). A manual run (Actions -> reconcile -> Run workflow) works while the schedule is off, for testing.
 name: reconcile
 on:
   schedule:
     - cron: "7,37 * * * *"        # :07 and :37, off the busy top of the hour
-  workflow_dispatch:               # a manual run, for testing
+  workflow_dispatch:               # a manual run, for testing (runs even while the schedule is off)
+    inputs:
+      failure_alert_test:
+        description: "Send a deliberately wrong key, so this run fails and the failure email can be checked"
+        type: boolean
+        default: false
 permissions: {}                    # this workflow needs no access to the repository
-concurrency:
+concurrency:                       # never two passes at once: a second run waits for the first to finish
   group: reconcile
   cancel-in-progress: false
 jobs:
   run:
-    if: vars.SCHEDULE_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.SCHEDULE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -20,8 +26,10 @@ jobs:
         env:
           URL: ${{ secrets.RECONCILE_URL }}
           KEY: ${{ secrets.RECONCILE_KEY }}
+          WRONG_KEY_TEST: ${{ inputs.failure_alert_test && 'yes' || 'no' }}
         run: |
           if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Not configured: nothing to do."; exit 0; fi
+          if [ "$WRONG_KEY_TEST" = "yes" ]; then KEY="deliberately-wrong-key"; echo "Failure alert test: wrong key."; fi
           # Render's free plan sleeps: allow up to 150 s for it to wake, and retry twice.
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 150 --retry 2 --retry-delay 20 \
                  -X POST -H "X-Reconcile-Key: $KEY" "$URL" || true)

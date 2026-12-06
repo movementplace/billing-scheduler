@@ -30,12 +30,19 @@ It does nothing until **all three** are set (Settings → Secrets and variables 
 
 Set `SCHEDULE_ENABLED` to anything else to stop it.
 
+**Testing without the schedule:** Actions → reconcile → Run workflow runs one pass even while `SCHEDULE_ENABLED` is
+off. Tick *failure_alert_test* to send a deliberately wrong key: that run fails on purpose, so the failure email can be
+checked. The backend answers 200 for a good pass, 403 for a wrong key, and 502 for a pass that hit errors (the run fails
+and GitHub emails the repository owner). A second run while one is going waits for it (`concurrency`), and the backend
+also refuses to run two passes at once.
+
 ## Known limitations
 
 - **60 days of inactivity:** GitHub disables scheduled workflows in a public repository after 60 days with no
   activity in the repository. It has to be re-enabled from the Actions tab (or kept alive with a commit).
 - **Delays:** GitHub may start scheduled runs late, or occasionally skip one, when its runners are busy.
 
-Neither is silent: the backend's billing health (`/billing/health`, watched by UptimeRobot on production) reports
-`stalled` when no reconciliation pass has succeeded for 90 minutes, which sends an email. Webhooks, the athlete's return
+Neither is silent: the backend's billing health (`/billing/health`) reports `stalled` when no reconciliation pass has
+succeeded for 90 minutes. A keyword monitor on that address (UptimeRobot: alert when the page does not contain
+`"status":"ok"`) turns that into an email. Webhooks, the athlete's return
 page and the coach's "Check with Square now" keep working whatever happens to this timer; it only recovers missed events.
