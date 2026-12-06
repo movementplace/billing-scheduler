@@ -28,7 +28,15 @@ jobs:
           KEY: ${{ secrets.RECONCILE_KEY }}
           WRONG_KEY_TEST: ${{ inputs.failure_alert_test && 'yes' || 'no' }}
         run: |
-          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Not configured: nothing to do."; exit 0; fi
+          # Reaching this step means SCHEDULE_ENABLED is "true". A missing secret is then a broken setup, not "off":
+          # fail (GitHub emails the owner) instead of ending green having done nothing. Names only, never values.
+          missing=""
+          [ -z "$URL" ] && missing="RECONCILE_URL"
+          [ -z "$KEY" ] && missing="${missing:+$missing and }RECONCILE_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error title=Not configured::SCHEDULE_ENABLED is true but the secret $missing is not set. Add it, or set SCHEDULE_ENABLED to anything else to switch the schedule off."
+            exit 1
+          fi
           if [ "$WRONG_KEY_TEST" = "yes" ]; then KEY="deliberately-wrong-key"; echo "Failure alert test: wrong key."; fi
           # Render's free plan sleeps: allow up to 150 s for it to wake, and retry twice.
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 150 --retry 2 --retry-delay 20 \

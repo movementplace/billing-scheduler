@@ -20,7 +20,7 @@ minutes would use about 1,440 of them. Standard GitHub-hosted runners are free f
 
 ## Turning it on and off
 
-It does nothing until **all three** are set (Settings → Secrets and variables → Actions):
+It runs only when **all three** are set (Settings → Secrets and variables → Actions):
 
 | Name | Kind | Value |
 |---|---|---|
@@ -28,7 +28,10 @@ It does nothing until **all three** are set (Settings → Secrets and variables 
 | `RECONCILE_KEY` | secret | the same value as `BILLING_RECONCILE_KEY` on the backend (Render) |
 | `SCHEDULE_ENABLED` | variable | `true` |
 
-Set `SCHEDULE_ENABLED` to anything else to stop it.
+Set `SCHEDULE_ENABLED` to anything else to stop it: the run is then skipped (grey), which is the deliberate "off".
+
+If `SCHEDULE_ENABLED` is `true` and either secret is missing, the run **fails** (red, and GitHub emails the owner),
+naming the missing secret. A setup that can't work never looks green.
 
 **Testing without the schedule:** Actions → reconcile → Run workflow runs one pass even while `SCHEDULE_ENABLED` is
 off. Tick *failure_alert_test* to send a deliberately wrong key: that run fails on purpose, so the failure email can be
